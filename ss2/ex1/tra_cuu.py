@@ -3,15 +3,13 @@ def find_order(orders, code):
     # Đơn "Đã hủy" coi như không có. Không tìm thấy thì trả về (None, số đơn đã xét).
     i = 0
     checked = 0
-    while i < len(orders) - 1:
+    for i in range(len(orders)):
+        checked += 1
         if orders[i]["status"] == "Đã hủy":
             continue
-        checked += 1
         if orders[i]["code"] == code:
             return i, checked
-        i += 1
-    return -1, checked
-
+    return None, checked
 
 today = [
     {"code": "DH1001", "status": "Đang giao"},
