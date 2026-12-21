@@ -11,7 +11,7 @@
 
 ## 2. Giải pháp 1 dùng danh sách chờ
 
-Mỗi phần tử của danh sách chờ lưu tuyến chuẩn hóa và mã khách. Duyệt từ đầu để tìm đúng tuyến, sau đó xóa phần tử khi ghép thành công. Khi tuyến chưa có khách chờ, thêm yêu cầu vào cuối để giữ thứ tự đặt.
+Danh sách chờ lưu từng cặp `(tuyến, mã khách)`. Khi có yêu cầu mới, tìm từ đầu danh sách. Nếu ghép được thì xóa người vừa được ghép. Nếu tuyến chưa có ai chờ thì thêm khách mới vào cuối.
 
 Trong ví dụ, `KH01` vào danh sách với tuyến Mỹ Đình → Nội Bài. Yêu cầu của `KH03` chuẩn hóa về cùng tuyến, nên phép duyệt tìm được `KH01` và xóa mục đó sau khi ghép. Tuyến Nội Bài → Mỹ Đình của `KH04` có thứ tự điểm khác và được thêm vào danh sách chờ.
 
@@ -30,7 +30,7 @@ trả về (cặp, danh sách mã khách trong chờ)
 
 ## 3. Giải pháp 2 dùng bảng băm
 
-Dùng `dict` với khóa là tuple tuyến chuẩn hóa và giá trị là mã đang chờ, nên mỗi lần tra có chi phí trung bình O(1). Khi ghép xong, xóa khóa của tuyến. `dict` giữ thứ tự chèn, nên một tuyến có khách mới sau khi ghép sẽ xuất hiện ở cuối hàng chờ.
+Dùng tuyến đã chuẩn hóa làm khóa của `dict` và mã khách làm giá trị. Với mỗi yêu cầu mới, tra khóa để tìm khách chờ trong O(1) trung bình. Sau khi ghép, xóa khóa đó. Lần sau có khách chờ trên tuyến này, khóa được thêm vào cuối theo thứ tự chèn của `dict`.
 
 `KH01` được lưu dưới khóa `("MỸ ĐÌNH", "NỘI BÀI")`. `KH03` tra đúng khóa đó, ghép với `KH01` và xóa mục này. `KH04` tra khóa `("NỘI BÀI", "MỸ ĐÌNH")` và được ghi vào bảng dưới khóa riêng.
 
@@ -106,7 +106,7 @@ Các độ phức tạp dưới đây tính theo `n` yêu cầu, với độ dà
 | Dễ đọc, dễ bảo trì | Dễ theo dõi từng mục trong danh sách. Cần giữ đúng thứ tự khi xóa và dừng duyệt | Mỗi tuyến ánh xạ thẳng tới một khách. Thứ tự kết quả dựa vào thứ tự chèn của `dict` |
 | Phù hợp với bối cảnh | Dùng được với bộ dữ liệu nhỏ để đối chiếu kết quả | Phù hợp giờ cao điểm. Bài kiểm tra ghép và định dạng 100.000 yêu cầu chạy khoảng 0,07 giây trên máy đo |
 
-`match_lines` dùng `match_v2` vì tra theo tuyến giúp đạt giới hạn 1 giây và thứ tự chèn của bảng đáp ứng yêu cầu về thứ tự chờ. Sau khi ghép, hàm duyệt kết quả một lượt để tạo các dòng, với thời gian trung bình O(n) và bộ nhớ O(n) với độ dài chuỗi cố định.
+`match_lines` chọn `match_v2`. Ở mẫu 8.000 yêu cầu, cách này mất khoảng 0,002 giây, còn bản duyệt danh sách mất gần 0,9 giây. `dict` cũng giữ được thứ tự khách còn chờ. Sau khi ghép, hàm duyệt kết quả một lượt để tạo các dòng. Nếu xem độ dài chuỗi là cố định, hàm chạy trung bình O(n) và dùng O(n) bộ nhớ.
 
 ## 6. Chạy tay tám yêu cầu
 

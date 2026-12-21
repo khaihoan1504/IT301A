@@ -27,7 +27,7 @@ Sau khi đăng ký hai tài xế, cả hai ở trạng thái `Nghỉ` và bộ �
 
 ## 3. Giá trị lưu trong `HashTable`
 
-Khóa là mã đã chuẩn hóa. Giá trị là danh sách hai phần tử `[tên, trạng_thái]`. `get` trả về tham chiếu đến danh sách đó, nên `set_status` gán vào `driver[1]` để sửa trực tiếp trạng thái trong ô.
+Mỗi mã đã chuẩn hóa lưu một danh sách `[tên, trạng_thái]`. Khi gọi `get`, ta lấy được chính danh sách đang lưu trong bảng. Vì vậy chỉ cần gán `driver[1] = status` để đổi trạng thái.
 
 Sau khi đăng ký hai tài xế, bảng vẫn có 8 ô. Hàm băm đưa `TX1001` và `TX1002` lần lượt vào ô 4 và ô 5. Mỗi ô chứa một danh sách các cặp khóa và giá trị, nên các khóa trùng chỉ số có thể cùng nằm trong một ô.
 
@@ -38,13 +38,13 @@ Sau khi đăng ký hai tài xế, bảng vẫn có 8 ô. Hàm băm đưa `TX1001
 
 ## 4. Bộ đếm sẵn sàng
 
-`_available_count` bắt đầu từ `0`. `set_status` cộng `1` khi chuyển vào `Sẵn sàng` và trừ `1` khi rời trạng thái này. Đăng ký mới, đặt lại cùng trạng thái và các lệnh bị từ chối đều giữ nguyên bộ đếm. `count_available()` chỉ đọc thuộc tính, nên chi phí mỗi lần gọi là O(1).
+Ban đầu `_available_count` bằng `0`. Nếu tài xế vừa chuyển sang `Sẵn sàng`, cộng `1`. Nếu tài xế đang `Sẵn sàng` và chuyển sang trạng thái khác, trừ `1`. Các trường hợp còn lại giữ nguyên bộ đếm. `count_available()` chỉ trả về số đã lưu nên mất O(1).
 
 Nếu duyệt sổ gồm 100.000 tài xế, mỗi lần gọi cần 100.000 phép so sánh trạng thái. Gọi 100.000 lần sẽ cần 10.000.000.000 phép so sánh, chưa tính chi phí duyệt các ô của bảng băm.
 
 ## 5. Kiểm tra mã đã tồn tại
 
-`register` chuẩn hóa rồi xác thực mã trước khi gọi `HashTable.get`. Bảng băm tính chỉ số ô từ mã và chỉ duyệt các cặp trong ô đó. Với mã dài tối đa 7 ký tự và hệ số tải được giữ ở mức tối đa 0,75 sau khi thêm, số phần tử phải kiểm tra trung bình là O(1). Chuẩn hóa trước giúp `" tx1002 "`, `"Tx1002"` và `"TX1002"` cho cùng một khóa, nên có thể phát hiện trùng bất kể cách nhập.
+`register` chuẩn hóa mã, kiểm tra dạng mã rồi gọi `HashTable.get`. Chẳng hạn `" tx1002 "` và `"Tx1002"` đều trở thành `"TX1002"`, nên được tra ở cùng một ô. Mã dài tối đa 7 ký tự và bảng tự tăng sức chứa khi hệ số tải vượt 0,75. Trung bình mỗi lần tra chỉ cần kiểm tra một số ít phần tử trong ô, nên mất O(1).
 
 ## 6. Bộ dữ liệu thử
 
