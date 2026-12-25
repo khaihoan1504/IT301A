@@ -1,99 +1,106 @@
-# Phản biện mã do AI viết về xếp hạng chuyến
+# Phân tích và thiết kế hàng chờ hoàn hàng Lazada
 
-## 1. Bộ dữ liệu thử
+## 1. Input / Output
 
-| STT | Dữ liệu | Kết quả đúng (dự đoán trước) | Kết quả mã AI | Lỗi nào lộ ra | Sau khi sửa |
-|---|---|---|---|---|---|
-| 1 | `FT110(275; 4.6), FT108(290; 4.9)` | `FT108, FT110` | `FT110, FT108` | Giá rẻ lấn tiêu chí điểm | Cả hai hàm trả `FT108, FT110` |
-| 2 | Đảo thứ tự bộ 1 thành `FT108, FT110` | `FT108, FT110` | `FT108, FT110` | Bộ đối chứng, chiều đầu vào che lỗi so sánh | Cả hai hàm trả `FT108, FT110` |
-| 3 | `A(300; 4.7), B(250; 4.7), C(275; 4.7)` | `B, C, A` | `B, C, A` | Bộ đối chứng cho tiêu chí giá khi điểm bằng nhau | Cả hai hàm trả `B, C, A` |
-| 4 | `A, B, C` đều 250 nghìn, 4.7 điểm, mở bán theo thứ tự này | `A, B, C` | `C, B, A` | Trộn mất ổn định | Cả hai hàm trả `A, B, C` |
-| 5 | `FT200(10:00), FT100(06:00)` đều 250 nghìn, 4.7 điểm, mở bán FT200 trước | `FT200, FT100` | `FT100, FT200` | Cùng khóa phải giữ thứ tự vào, kể cả khi giờ và mã có thứ tự khác | Cả hai hàm trả `FT200, FT100` |
-| 6 | Ba chuyến cuối tệp `FT110(275; 4.6), FT108(290; 4.9), FT102(310; 4.8)` | `FT108, FT102, FT110` | `FT110, FT108, FT102` | So sánh sai ưu tiên điểm | Cả hai hàm trả `FT108, FT102, FT110` |
-| 7 | List một chuyến FT101, thêm NEW vào kết quả trả về | Nguồn vẫn chỉ có FT101, kết quả là list riêng | Nguồn thành `FT101, NEW`, kết quả cùng đối tượng với nguồn | Nhánh cơ sở trả lại đầu vào | Cả hai hàm giữ nguồn chỉ có FT101 |
-| 8 | List rỗng, thêm NEW vào kết quả trả về | Nguồn vẫn rỗng, kết quả là list riêng | Nguồn thành `[NEW]`, kết quả cùng đối tượng với nguồn | Nhánh cơ sở trả lại đầu vào | Cả hai hàm giữ nguồn rỗng |
+| Chức năng | Dữ liệu nhập (kiểu) | Kết quả in ra khi hợp lệ | Thông báo trong các bẫy |
+|---|---|---|---|
+| 1. Xem hàng chờ | Chọn `1` | In từng yêu cầu theo giải pháp đang dùng, dạng `1. RT1006 \| VIP \| chờ 4 ngày \| 300k` | VIP trước, chờ lâu trước, giá trị lớn trước, mã nhỏ trước. Hàm xếp trả list mới. Hàng trống in `Không còn yêu cầu nào` |
+| 2. Thêm yêu cầu | Bốn chuỗi mã, VIP, số ngày, giá trị nghìn đồng | Chuẩn hóa rồi thêm tuple vào cuối hàng, in `Đã thêm <mã>` | Kiểm tra theo thứ tự mã, trùng mã, VIP, ngày, giá trị. Lệnh sai in `Lỗi: <thông báo>` và giữ nguyên hàng |
+| 3. Xử lý k yêu cầu | Chuỗi số lượng k | In `Đã xử lý:`, list được chọn theo ưu tiên và `Còn <n> yêu cầu` | Hàng trống báo `Lỗi: Không còn yêu cầu nào`. k sai báo `Lỗi: Số yêu cầu phải từ 1 đến <n>`. Người còn lại giữ thứ tự gửi |
+| 4. Chọn giải pháp | Chuỗi `1` hoặc `2`, bỏ khoảng trắng hai đầu | `Đang dùng giải pháp <số>` | Giá trị khác báo `Lỗi: Giải pháp phải là 1 hoặc 2`. Lựa chọn đang dùng giữ nguyên nếu nhập sai |
+| 5. Đo | Chọn `5`, chạy 5.000, 10.000 và 20.000 yêu cầu giả | Bảng thời gian hai giải pháp tính bằng ms | Hai cách dùng chung dữ liệu ở mỗi kích thước. Dữ liệu được tạo ngoài phần tính giờ |
+| 6. Thoát | Chọn `6` | `Tạm biệt!` | Lựa chọn ngoài menu in `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 6.` |
 
-Ký hiệu trong các ô gồm mã, giá tính bằng nghìn và điểm đánh giá. Giờ ở bộ 1, 2, 6 lần lượt là FT110 lúc 10:00, FT108 lúc 06:30 và FT102 lúc 07:00. Giờ của A, B, C lần lượt là 08:00, 09:00, 10:00. FT101 của bộ 7 là `("FT101", "05:30", 250, 4.8)`.
+Các thông báo khi thêm theo thứ tự là `Mã yêu cầu phải có dạng RT và 4 chữ số`, `Mã yêu cầu đã có: <mã>`, `Khách VIP phải nhập c hoặc k`, `Số ngày chờ phải từ 0 đến 60`, `Giá trị đơn phải từ 1 đến 100000 (nghìn đồng)`. Mã được chuyển sang chữ hoa, VIP nhận `c` hoặc `k` không phân biệt hoa thường và được lưu dưới dạng `bool`.
 
-Các kết quả đúng được tính theo đặc tả trước khi chạy mã ban đầu. Sau khi sửa, các bộ 1 đến 6 được chạy trên cả hai hàm và kiểm tra luôn việc giữ nguyên nguồn. Bộ 7 và 8 được kiểm tra bằng cả so sánh đối tượng và thao tác thêm vào list kết quả.
+## 2. Luồng chương trình
 
-## 2. Phân tích từng lỗi
+1. Tạo hàng chờ mẫu theo thứ tự gửi, đặt hàm xếp ban đầu là `rank_v1` qua `choose("1")`.
+2. Khi xem, gọi hàm xếp đang chọn và in list trả về.
+3. Khi thêm, kiểm tra lần lượt các trường. Chỉ cập nhật hàng sau khi mọi trường hợp lệ.
+4. Khi xử lý, kiểm tra hàng trống rồi kiểm tra k. Xếp hàng, lấy k dòng đầu, dùng tập mã được chọn để lọc nguồn theo thứ tự ban đầu.
+5. Khi đổi giải pháp, `choose` xác thực lựa chọn và trả hàm tương ứng. Chỉ gán hàm mới khi lời gọi này thành công.
+6. Khi đo, tạo dữ liệu bằng `make_fake_queue` với hạt giống 8. Đo riêng hai cách trên cùng dữ liệu.
+7. Menu bắt `ValueError` để in lỗi rồi lặp lại. Chọn `6` thì kết thúc.
 
-### Lỗi 1
+## 3. Hai giải pháp: ý tưởng, hình, mã giả
 
-Lệnh `return a[3] > b[3] or a[2] < b[2]` cho phép giá thấp quyết định thứ tự ngay cả khi điểm khác nhau. Với chuyến L là 4.6 điểm, giá 275 và H là 4.9 điểm, giá 290, cả `comes_first(L, H)` và `comes_first(H, L)` của mã cũ đều là `True`. Hai tiêu chí đã bị ghép sai thứ tự ưu tiên.
+Giải pháp 1 dùng Merge sort. Chia hàng làm hai nửa, xếp đệ quy rồi trộn. `comes_first` xét bằng các lệnh `if` theo thứ tự VIP, ngày chờ, giá trị đơn và mã.
 
-| Bước trên đầu vào `[L, H]` | Xử lý của mã cũ | Kết quả |
-|---|---|---|
-| Chia | Trái `[L]`, phải `[H]` | Hai nửa chỉ có một phần tử |
-| So sánh | `4.6 > 4.9` sai, nhưng `275 < 290` đúng | Chọn L |
-| Ghép phần dư | Thêm H | `[L, H]`, sai thứ tự điểm |
+```text
+comes_first(x, y)
+    nếu VIP khác nhau, trả về x là VIP
+    nếu số ngày khác nhau, trả về x có nhiều ngày hơn
+    nếu giá trị khác nhau, trả về x có giá trị lớn hơn
+    trả về mã x nhỏ hơn hoặc bằng mã y
 
-Sửa thành `a[3] > b[3] or (a[3] == b[3] and a[2] < b[2])`. Chỉ khi điểm bằng nhau mới xét giá. Hàm so sánh giữ nghĩa chặt, nên hai chuyến cùng khóa đều cho kết quả `False` khi so theo cả hai chiều.
+rank_v1(hàng)
+    nếu có tối đa một dòng, trả bản chép
+    chia làm hai nửa và xếp từng nửa bằng rank_v1
+    khi hai nửa còn dữ liệu
+        lấy đầu bên trái nếu comes_first(trái, phải)
+        ngược lại lấy đầu bên phải
+    nối phần còn lại và trả list mới
+```
 
-### Lỗi 2
+Dấu `<=` ở tiêu chí mã khiến dòng bên trái được lấy trước khi cả bốn tiêu chí bằng nhau. Vì nửa trái vốn xuất hiện trước nửa phải trong nguồn, cách trộn giữ tính ổn định.
 
-Trong bước trộn cũ, khi `comes_first(left[i], right[j])` sai thì luôn lấy bên phải. Khi điểm và giá bằng nhau, phép so sánh chặt trả `False`, khiến bản ghi bên phải vượt lên trước bản ghi bên trái. Tính ổn định phụ thuộc vào cách xử lý hòa ở bước trộn.
+Với sáu yêu cầu mẫu, quá trình chia và trộn có thể biểu diễn bằng mã như sau.
 
-| Bước trên đầu vào `[A, B]` cùng điểm và giá | Xử lý của mã cũ | Kết quả |
-|---|---|---|
-| Chia | Trái `[A]`, phải `[B]` | A mở bán trước B |
-| So sánh | Cả điểm lớn hơn và giá thấp hơn đều sai | Rơi vào nhánh chọn phải, lấy B |
-| Ghép phần dư | Thêm A | `[B, A]`, đảo thứ tự mở bán |
+```text
+[RT1001, RT1002, RT1003, RT1004, RT1005, RT1006]
+             /                             \
+[RT1001, RT1002, RT1003]       [RT1004, RT1005, RT1006]
+             |                             |
+[RT1002, RT1003, RT1001]       [RT1006, RT1004, RT1005]
+             \                             /
+     [RT1006, RT1002, RT1004, RT1005, RT1003, RT1001]
+```
 
-Sửa bước trộn bằng cách chỉ lấy bên phải khi `comes_first(right[j], left[i])` đúng. Trường hợp còn lại lấy bên trái, bao gồm cả khi hòa khóa. Các phần tử trong nửa trái vốn đứng trước nửa phải trong list vào nên cách này giữ tính ổn định qua mọi mức đệ quy.
+Giải pháp 2 gọi một lần `sorted` với khóa `(not r[1], -r[2], -r[3], r[0])`. Trong Python, `False` đứng trước `True`. Với khách VIP, `r[1]` là `True`, nên `not r[1]` thành `False` và đưa khách đó lên trước. Đổi dấu ngày và giá trị để giá trị lớn đứng trước, còn mã giữ chiều tăng dần.
 
-### Lỗi 3
+```text
+rank_v2(hàng)
+    tạo khóa cho mỗi dòng theo VIP, ngày, giá trị và mã
+    gọi sorted một lần với khóa trên
+    trả list kết quả
+```
 
-Ở nhánh `if len(trips) <= 1`, lệnh `return trips` trả chính list đầu vào. Các nhánh lớn hơn có list kết quả mới, nhưng list rỗng và list một chuyến bị dùng chung với kết quả.
-
-| Bước trên đầu vào rỗng | Mã cũ | Đặc tả cần có |
-|---|---|---|
-| Gọi hàm | Độ dài 0 nên trả `trips` | Trả list mới có nội dung rỗng |
-| Kiểm tra đối tượng | `result is trips` là `True` | Phải là `False` |
-| `result.append(NEW)` | Nguồn cũng chứa NEW | Nguồn vẫn rỗng |
-
-Sửa thành `return list(trips)`. Các bản ghi là tuple nên chép list ngoài là đủ cho yêu cầu sắp xếp và thao tác thêm, xóa phần tử trên kết quả.
-## 3. Đánh giá lời giải thích của AI
-
-| Nhận định | Đánh giá |
+| Yêu cầu mẫu | Khóa tuple |
 |---|---|
-| Hàm `comes_first` gói hai tiêu chí trong một dòng nên gọn | Dòng viết ngắn nhưng sai quy tắc nghiệp vụ. Cần ràng buộc điểm bằng nhau trước khi xét giá |
-| Merge sort luôn ổn định nên tự giữ thứ tự mở bán | Sai với cách trộn đã cho. Khi hai khóa bằng nhau, việc ưu tiên bên phải làm mất ổn định |
-| Mọi nhánh đều tạo list mới | Sai ở nhánh độ dài 0 hoặc 1 |
-| Ba test đã bao phủ mọi trường hợp | Sai. Các test thiếu trường hợp điểm cao nhưng đắt hơn ở chiều đầu vào làm lộ lỗi, khóa bằng nhau và kiểm tra đối tượng trả về |
+| RT1001 | `(True, -5, -450, "RT1001")` |
+| RT1002 | `(False, -2, -1200, "RT1002")` |
+| RT1003 | `(True, -5, -980, "RT1003")` |
+| RT1004 | `(False, -2, -1200, "RT1004")` |
+| RT1005 | `(True, -7, -150, "RT1005")` |
+| RT1006 | `(False, -4, -300, "RT1006")` |
 
-Test đầu đã được xếp theo điểm với chuyến điểm cao nằm thuận chiều trong bước trộn, nên cách so sánh sai vẫn cho kết quả đúng. Test thứ hai dùng chuyến điểm cao đồng thời rẻ hơn, làm hai tiêu chí cùng dẫn đến một lựa chọn. Test thứ ba chỉ so nội dung bằng `==`, nên list dùng chung vẫn đạt.
+Xếp các khóa tăng dần cho cùng kết quả `RT1006, RT1002, RT1004, RT1005, RT1003, RT1001`. RT1002 và RT1004 bằng ba tiêu chí đầu, nên RT1002 đứng trước do mã nhỏ hơn.
 
-Để kiểm chứng thêm, dùng `random.Random(20)` tạo 1.000 list có độ dài từ 0 đến 20. Giá chọn từ `(200, 225, 250, 275, 300, 350)`, điểm từ `(4.5, 4.6, 4.7, 4.8, 4.9)`. Mỗi mã có chỉ số riêng để nhận ra việc đảo các chuyến cùng khóa. Kết quả mong đợi được tạo bằng Insertion sort ổn định, chèn sau các phần tử bằng khóa.
+## 4. So sánh 5 tiêu chí và số đo
 
-Mã ban đầu khác kết quả mong đợi ở **769/1.000 list**. Sau khi sửa, Merge sort và giải pháp thứ hai đều khác **0/1.000 list**. Phép so nội dung này được bổ sung bằng kiểm tra đối tượng riêng để phát hiện lỗi dùng chung list rỗng và một phần tử.
-## 4. Nhật ký giữ – sửa – loại bỏ
-
-| Phần mã | Giữ / Sửa / Bỏ | Lý do |
+| Tiêu chí | Giải pháp 1 | Giải pháp 2 |
 |---|---|---|
-| Chia đôi bằng `mid`, gọi đệ quy trên hai nửa | Giữ | Đây là cấu trúc đúng của Merge sort |
-| Hai chỉ số và list kết quả trong bước trộn | Giữ | Mỗi phần tử được lấy đúng một lần trong một mức trộn |
-| `extend` phần còn lại của hai nửa | Giữ | Nửa còn lại đã được xếp, nên có thể thêm trực tiếp |
-| Biểu thức so sánh giá độc lập với điểm | Sửa | Chỉ xét giá khi hai điểm bằng nhau |
-| `return trips` trong nhánh cơ sở | Sửa | Thay bằng bản chép để mọi đầu vào đều nhận list kết quả mới |
-| Lấy bên phải mặc định khi không đứng trước | Bỏ | Cách xử lý này đảo các khóa bằng nhau. Thay bằng kiểm tra bên phải có thật sự đứng trước rồi ưu tiên trái khi hòa |
-| Kết luận ba test đã đủ | Bỏ | Bổ sung các tình huống lộ ba lỗi và đối chiếu 1.000 list ngẫu nhiên |
+| Tốc độ | O(n log n). Đo 20.000 yêu cầu mất 34,4786 ms | Xấu nhất O(n log n). Đo 20.000 yêu cầu mất 7,0783 ms, khoảng 4,87 lần nhanh hơn trong phép đo |
+| Bộ nhớ | O(n) bộ nhớ phụ cực đại cho list và O(log n) ngăn xếp đệ quy | O(n) cho list kết quả, khóa và bộ nhớ hỗ trợ xếp |
+| Độ dễ đọc | Cần đọc bộ so sánh và bước trộn để kiểm tra thứ tự | Một khóa tuple biểu diễn đủ bốn tiêu chí |
+| Dễ bảo trì khi thêm luật | Các nhánh `if` thuận tiện cho luật cần nhiều điều kiện. Cần giữ bộ so sánh nhất quán và ổn định | Dễ thêm tiêu chí có thể biểu diễn bằng một giá trị khóa. Có thể viết hàm tạo khóa riêng khi biểu thức dài |
+| Phù hợp bối cảnh | Hợp mục tiêu học Merge sort và các luật so sánh cần tùy biến | Hợp hàng chờ với bốn tiêu chí hiện tại, code ngắn và số đo thấp hơn |
 
-## 5. Giải pháp thứ hai
+Đo trên CPython 3.15.2 64-bit, Windows 11 Pro, AMD Ryzen 5 7500F. Dùng `random.Random(8)` và hàm `make_fake_queue` có sẵn. Mỗi cách được đo bằng `timeit.repeat`, mỗi lượt một lần gọi, lặp ba lượt và lấy thời gian nhỏ nhất. Dữ liệu giả được tạo trước khi tính giờ, bước sao chép trong hàm xếp vẫn được tính.
 
-`rank_trips_v2` dùng `sorted(trips, key=lambda trip: (-trip[3], trip[2]))`. Dấu âm biến điểm giảm dần thành thứ tự tăng dần của khóa, còn giá giữ thứ tự tăng dần. `sorted` tạo list mới và là phép xếp ổn định, nên các chuyến bằng điểm, bằng giá giữ thứ tự đầu vào. Khóa chỉ gồm điểm và giá, đúng với đặc tả giữ thứ tự mở bán khi hòa.
+| n | Giải pháp 1 (ms) | Giải pháp 2 (ms) |
+|---:|---:|---:|
+| 5.000 | 7,0772 | 1,4166 |
+| 10.000 | 15,6082 | 3,2167 |
+| 20.000 | 34,4786 | 7,0783 |
 
-## 6. So sánh hai giải pháp
+Hai cách có cùng bậc thời gian nhưng khác chi phí thực hiện. Merge sort tự viết chạy vòng lặp, gọi hàm so sánh và cấp phát các list ở mức Python. `sorted` sử dụng phần xếp được triển khai trong mã C của CPython và tính khóa một lần cho mỗi dòng, nên thường nhanh hơn. Cùng O(n log n) vẫn có thể khác nhau nhiều về thời gian đo.
 
-| Tiêu chí | Merge sort (đã sửa) | Giải pháp thứ hai |
-|---|---|---|
-| Thời gian (Big-O) | O(n log n) vì chia và trộn qua các mức đệ quy | Xấu nhất O(n log n). Python dùng Timsort, có thể đạt O(n) với dữ liệu đã xếp |
-| Bộ nhớ phụ | O(n) cực đại cho các list và O(log n) ngăn xếp đệ quy. Tổng số phần tử được sao chép qua mọi mức có thể là O(n log n) | O(n) cho list kết quả, các khóa và vùng nhớ phục vụ xếp |
-| Đo 20.000 chuyến | 33,1753 ms | 5,6867 ms |
-| Dễ đọc, bảo trì | Cần kiểm tra riêng bộ so sánh, trường hợp cơ sở và quy tắc hòa khi trộn | Một khóa thể hiện đúng hai tiêu chí. Tính ổn định và tạo list mới được thư viện cung cấp |
-| Phù hợp bối cảnh | Hữu ích để học Merge sort hoặc khi cần kiểm soát bước trộn | Phù hợp chức năng xếp hạng trang tuyến vì ngắn gọn và có số đo nhanh hơn |
+## 5. Lựa chọn
 
-Phép đo dùng CPython 3.15.2 64-bit, Windows 11 Pro, AMD Ryzen 5 7500F. Dựng một list 20.000 chuyến trước khi tính giờ, dùng `random.Random(20)`. Giá là số nguyên từ 100 đến 500, điểm chọn từ `(4.0, 4.3, 4.5, 4.7, 4.9)`. Hai hàm dùng cùng đầu vào, đo bằng `timeit.repeat` với `number=1`, `repeat=5` và lấy lượt nhanh nhất. Kết quả hai hàm được đối chiếu bằng nhau trước khi đo.
+Với bộ tiêu chí hiện tại, chọn giải pháp 2 khi triển khai thực tế vì khóa dễ kiểm tra và đo nhanh hơn. Chương trình vẫn bắt đầu bằng giải pháp 1 theo yêu cầu đề và cho phép đổi ở menu.
 
-Chọn `rank_trips_v2` cho trang tuyến vì khóa dễ kiểm tra và thời gian đo thấp hơn. Giữ `rank_trips` làm lời giải Merge sort theo yêu cầu bài. Toàn bộ ba test có sẵn vẫn đạt, đồng thời các test bổ sung kiểm tra bộ dữ liệu lộ lỗi, tính ổn định, list mới và 1.000 list ngẫu nhiên cho mỗi giải pháp.
+`process` xếp một lần O(n log n), tạo tập k mã O(k) trung bình rồi lọc hàng O(n) trung bình. Tổng thời gian O(n log n), bộ nhớ phụ O(n). Các lệnh sai dừng trước khi cập nhật nguồn. `add_request` dò mã trùng O(n) xấu nhất, còn `choose` chọn giữa hai hàm trong O(1).
+
+Bộ kiểm tra đạt 5/5 mục, gồm đối chiếu hai cách trên 200 hàng chờ ngẫu nhiên, list rỗng và một phần tử, thứ tự người còn lại, xếp 20.000 yêu cầu trong 3 giây và kịch bản menu có dữ liệu sai.

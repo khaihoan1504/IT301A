@@ -1,79 +1,60 @@
-# Phân tích và thiết kế hợp nhất nhật ký giao dịch vé
+# Phân tích và thiết kế danh sách chờ nâng hạng Vietnam Airlines
 
 ## 1. Input / Output
 
-| Hàm | Đầu vào (kiểu dữ liệu) | Trả về khi hợp lệ | Trả về trong các bẫy |
+| Chức năng | Dữ liệu nhập (kiểu) | Kết quả in ra khi hợp lệ | Thông báo trong các bẫy |
 |---|---|---|---|
-| `merge_logs` | Hai `list[tuple[str, str, str, str]]`, mỗi tuple gồm thời điểm, mã giao dịch, loại, mã vé. Hai list đã xếp theo thời điểm | Tuple `(merged, dropped)`, trong đó `merged` là list mới, `dropped` là số bản ghi bỏ trùng | Cùng giờ lấy A trước. Mã đã gặp bị bỏ dù hai bản không nằm cạnh nhau. Phần còn lại của một máy chủ vẫn kiểm tra trùng. Hai list rỗng trả `([], 0)`. Dữ liệu nguồn giữ nguyên |
-| `valid_tickets` | Nhật ký đã hợp nhất, cùng kiểu bản ghi như trên | Tuple `(active, warnings)` gồm list mã vé theo thứ tự bán và list chuỗi cảnh báo | Bán lại vé đang hiệu lực, hủy vé chưa hiệu lực và loại lạ chỉ thêm cảnh báo. Vé hủy rồi bán lại được đặt ở cuối thứ tự bán mới. Nhật ký rỗng trả `([], [])` |
-| `report` | Hai nhật ký đầu vào | List các dòng, bắt đầu bằng `Giao dịch: <n> \| Bỏ trùng: <d> \| Vé còn hiệu lực: <v>`, sau đó là các dòng `Cảnh báo ...` | Hai nguồn rỗng trả `["Giao dịch: 0 \| Bỏ trùng: 0 \| Vé còn hiệu lực: 0"]`. Các lệnh bất thường vẫn tính vào số giao dịch đã hợp nhất |
+| 1. Xem danh sách ưu tiên | Chọn `1`, lấy dữ liệu trong danh sách chờ | Các dòng như `1. VN1003 Chi \| Bạch kim \| 150000 điểm \| 07:20` | Hạng so bằng số thứ tự. Cùng hạng xét điểm giảm, giờ tăng rồi mã tăng. Hàm trả list mới, giữ nguyên thứ tự đăng ký trong nguồn. Hàng trống in `Danh sách chờ đang trống` |
+| 2. Thêm hành khách | Năm chuỗi gồm mã, tên, hạng, điểm và giờ | Thêm tuple `(mã, tên, hạng chuẩn, điểm nguyên, giờ chuẩn)` vào cuối, in `Đã thêm <mã>` | Kiểm tra lần lượt mã, trùng mã, tên, hạng, điểm, giờ. Lệnh sai in `Lỗi: <thông báo>` và giữ nguyên danh sách |
+| 3. Cấp ghế | Chuỗi số ghế k | In `Được nâng hạng:`, các hành khách được chọn theo ưu tiên, rồi `Còn <n> hành khách chờ` | k không phải số nguyên hoặc ngoài khoảng báo `Lỗi: Số ghế phải từ 1 đến <n>`. Hàng trống báo `Lỗi: Danh sách chờ đang trống`. Người còn lại giữ thứ tự đăng ký |
+| 4. Thoát | Chọn `4` | `Tạm biệt!` | Lựa chọn ngoài menu in `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 4.` |
 
-## 2. Giải thuật merge_logs, cách bỏ trùng và lưu đồ
+Thông báo của chức năng thêm theo đúng thứ tự kiểm tra gồm `Mã hành khách phải có dạng VN và 4 chữ số`, `Hành khách đã trong danh sách chờ: <mã>`, `Tên hành khách không được để trống`, `Hạng thẻ phải là một trong: Bạch kim, Vàng, Titan, Bạc, Thường`, `Điểm tích lũy phải là số nguyên từ 0 đến 10000000`, `Giờ check-in phải có dạng HH:MM`.
 
-B1. Tạo list kết quả rỗng, tập `seen` rỗng, bộ đếm bỏ trùng bằng 0 và hai chỉ số `i = j = 0`.
+`check_tier` bỏ khoảng trắng thừa và so sánh không phân biệt hoa thường. Ví dụ `"  BẠCH   kim "` thành `"Bạch kim"`. Điểm hợp lệ trong khoảng 0 đến 10.000.000, giờ có đúng hai chữ số ở mỗi phần, từ 00:00 đến 23:59. Mã được bỏ khoảng trắng hai đầu và chuyển sang chữ hoa trước khi kiểm tra trùng.
 
-B2. Khi còn bản ghi ở ít nhất một nguồn, chọn A nếu B đã hết hoặc A còn dữ liệu và thời điểm của A nhỏ hơn hoặc bằng B. Dấu bằng bảo đảm mọi bản ghi A cùng giờ được xét trước B. Trường hợp còn lại chọn B.
+## 2. Luồng chương trình
 
-B3. Tăng chỉ số của nguồn vừa lấy. Nếu mã giao dịch đã có trong `seen`, tăng số bản bỏ. Nếu chưa có, thêm mã vào `seen` và thêm bản ghi vào kết quả.
+1. Tạo danh sách mẫu theo thứ tự đăng ký bằng `make_waitlist()`.
+2. Lặp menu. Khi xem, gọi `priority_list` rồi in list kết quả, giữ nguyên nguồn.
+3. Khi thêm, kiểm tra dữ liệu theo đúng thứ tự. Chỉ thêm sau khi tất cả dữ liệu hợp lệ để lỗi ở bất kỳ bước nào đều giữ trạng thái cũ.
+4. Khi cấp ghế, kiểm tra danh sách trống trước, sau đó kiểm tra k. Xếp ưu tiên một lần và lấy k người đầu. Lưu mã được chọn vào `set`, lọc nguồn theo thứ tự cũ để bỏ đúng những người đã được cấp ghế.
+5. Menu bắt `ValueError` để in lỗi rồi nhận lệnh tiếp theo. Chọn `4` thì kết thúc.
 
-B4. Lặp B2 đến khi cả hai nguồn hết rồi trả kết quả và số bản bỏ. Phần dư được xử lý trong cùng vòng lặp nên luôn qua bước kiểm tra trùng.
+## 3. Khóa tuple, chạy tay
 
-Chỉ so với bản ghi vừa giữ là chưa đủ. Chẳng hạn A có `G01`, `G02` cùng giờ, còn B có `G01` cùng giờ đó. Thứ tự xét sẽ là `G01(A), G02(A), G01(B)`. Bản trùng cuối cách bản gốc một giao dịch, nên phải tra toàn bộ các mã đã gặp bằng `set`.
+Khóa của mỗi hành khách là `(TIER_RANK[hạng], -điểm, giờ, mã)`. `sorted` xếp tăng dần theo từng phần từ trái sang phải. Hạng tốt hơn có số thứ tự nhỏ hơn, điểm lớn hơn có số đối nhỏ hơn. Giờ và mã giữ chiều tăng dần.
 
-```mermaid
-flowchart TD
-    A([Bắt đầu]) --> B[Khởi tạo i, j, seen, kết quả và bộ đếm]
-    B --> C{Còn bản ghi ở A hoặc B?}
-    C -- Không --> D([Trả kết quả và số bản bỏ])
-    C -- Có --> E{B hết hoặc A còn và giờ A nhỏ hơn hoặc bằng B?}
-    E -- Có --> F[Lấy A và tăng i]
-    E -- Không --> G[Lấy B và tăng j]
-    F --> H{Mã đã có trong seen?}
-    G --> H
-    H -- Có --> I[Tăng số bản bỏ]
-    H -- Không --> J[Thêm mã vào seen và giữ bản ghi]
-    I --> C
-    J --> C
-```
+| Mã | Khóa tuple |
+|---|---|
+| VN1001 | `(3, -52000, "06:40", "VN1001")` |
+| VN1002 | `(1, -88000, "06:55", "VN1002")` |
+| VN1003 | `(0, -150000, "07:20", "VN1003")` |
+| VN1004 | `(1, -88000, "06:30", "VN1004")` |
+| VN1005 | `(2, -61000, "06:10", "VN1005")` |
+| VN1006 | `(4, 0, "06:05", "VN1006")` |
+| VN1007 | `(1, -120000, "07:05", "VN1007")` |
 
-## 3. Chạy tay merge_logs
+VN1003 đứng đầu vì hạng Bạch kim có số thứ tự 0. Trong nhóm Vàng, VN1007 có nhiều điểm nhất, sau đó VN1004 đứng trước VN1002 vì check-in sớm hơn. Các nhóm tiếp theo lần lượt là Titan, Bạc, Thường.
 
-Hai chỉ số trong bảng là giá trị trước khi lấy bản ghi, bắt đầu từ 0. Kịch bản có 4 bản ghi ở A và 5 bản ghi ở B.
+Thứ tự cuối là `VN1003, VN1007, VN1004, VN1002, VN1005, VN1001, VN1006`.
 
-| i | j | Bản ghi lấy | Giữ / bỏ |
-|---|---|---|---|
-| 0 | 0 | A, G01, 07:00:05 | Giữ G01 |
-| 1 | 0 | B, G01, 07:00:05 | Bỏ, đã có G01 |
-| 1 | 1 | A, G02, 07:00:09 | Giữ G02, cùng giờ ưu tiên A |
-| 2 | 1 | B, G03, 07:00:09 | Giữ G03 |
-| 2 | 2 | A, G04, 07:02:00 | Giữ G04 |
-| 3 | 2 | B, G04, 07:02:00 | Bỏ, đã có G04 |
-| 3 | 3 | B, G05, 07:03:10 | Giữ G05 |
-| 3 | 4 | A, G06, 07:05:30 | Giữ G06 |
-| 4 | 4 | B, G07, 07:07:00 | Giữ G07, A đã hết |
+Nếu thêm VN1008 cùng Vàng, 88.000 điểm, 06:30, thứ tự nhóm đó trở thành `VN1007, VN1004, VN1008, VN1002`. VN1004 và VN1008 bằng ba tiêu chí đầu nên so mã.
 
-Kết quả có 7 giao dịch, bỏ 2 bản. Khi duyệt vé, V101 được bán rồi hủy, V102 và V103 còn hiệu lực. Ba cảnh báo lần lượt thuộc G05, G06 và G07.
+## 4. Hai cách làm sai và kết quả sai
 
-## 4. Bộ dữ liệu thử
+Nếu thay phần hạng bằng tên chuỗi, dùng khóa `(hạng, -điểm, giờ, mã)`, kết quả chạy thật trên dữ liệu mẫu là `VN1001, VN1003, VN1006, VN1005, VN1007, VN1004, VN1002`. Bạc đứng trước Bạch kim, Thường đứng trước Titan và Vàng, trái với thứ tự nghiệp vụ.
 
-| Đầu vào | Kết quả mong đợi | Kết quả chạy thật |
-|---|---|---|
-| Nhật ký A và B trong kịch bản mẫu | Thứ tự `G01, G02, G03, G04, G05, G06, G07`, bỏ 2, còn `V102, V103` và ba cảnh báo đúng đề | Thứ tự và số bỏ trùng đúng, vé còn `V102, V103`, đủ ba cảnh báo |
-| A chứa G01 rồi G02 cùng `07:00:00`, B chứa G01 cùng giờ | Giữ `G01, G02`, bỏ 1 dù G01 không nằm liền nhau khi xét | Giữ `G01, G02`, bỏ 1 |
-| A rỗng, B chứa G01, G02, G01 cùng giờ | Giữ `G01, G02`, bỏ 1 trong phần dư của B | Giữ `G01, G02`, bỏ 1 |
-| A chứa G01, G02, G01 cùng giờ, B rỗng | Giữ `G01, G02`, bỏ 1 trong phần dư của A | Giữ `G01, G02`, bỏ 1 |
-| A rỗng, B chứa hai giao dịch khác mã G01 và G02 | List mới có hai bản ghi của B, bỏ 0 | Hai bản ghi đúng thứ tự, bỏ 0 |
-| Cả hai nguồn rỗng | `([], 0)`, list mới và báo cáo có tất cả số đếm bằng 0 | `([], 0)`, các kiểm tra đối tượng mới và báo cáo đều đạt |
-| Bán V01, bán V02, hủy V01, bán lại V01 theo giờ tăng | Vé hiệu lực theo thứ tự `V02, V01`, không cảnh báo | `(["V02", "V01"], [])` |
-| Giữ bản sao hai nguồn rồi gọi `report` với dữ liệu mẫu | Hai nguồn bằng bản sao sau khi gọi | Hai phép so sánh đều `True` |
-| Bộ test dùng khoảng 48.000 bản ghi mỗi nguồn | Kết quả đúng thứ tự, số giữ cộng số bỏ bằng tổng đầu vào, trộn dưới 2 giây | Mục test đạt trong khoảng 0,06 giây, gồm cả chuẩn bị dữ liệu |
+Nếu dùng khóa `(TIER_RANK[hạng], điểm, giờ)` kèm `reverse=True`, kết quả chạy thật là `VN1006, VN1001, VN1005, VN1007, VN1002, VN1004, VN1003`. Số hạng lớn lên trước nên Thường đứng đầu, còn trong nhóm bằng điểm, VN1002 lúc 06:55 đứng trước VN1004 lúc 06:30. Đảo cả khóa làm sai cả hạng và chiều giờ.
 
-## 5. Độ phức tạp
+Khóa đúng cần quy định chiều riêng cho từng phần. Chỉ điểm được đổi dấu, giờ và mã vẫn tăng dần.
 
-Gọi n, m là số bản ghi của hai nguồn, u là số giao dịch khác mã và t là số giao dịch sau hợp nhất. Mỗi lượt tăng đúng một chỉ số nên `merge_logs` xét đúng n + m bản ghi. Tra và thêm vào `set` mất O(1) trung bình, vì vậy tổng thời gian trung bình là O(n + m), bộ nhớ phụ O(u) cho tập mã đã gặp, cùng O(u) cho list kết quả. Trong trường hợp băm bị va chạm hàng loạt, thời gian tra có thể tăng và tổng thời gian xấu nhất có thể lên O((n + m)²).
+## 5. Big-O
 
-Nối hai list rồi xếp lại có cận thời gian xấu nhất O((n + m) log(n + m)), sau đó vẫn cần một lượt bỏ trùng. `sorted` của Python có thể tận dụng hai đoạn đã xếp và chạy nhanh hơn cận xấu nhất trên dữ liệu này. Cách trộn trực tiếp vẫn thể hiện rõ yêu cầu chọn A khi cùng giờ và duyệt mỗi bản ghi một lần.
+Gọi n là số hành khách và k là số ghế cấp. Với độ dài các trường được xem là cố định, `priority_list` tạo khóa cho n người rồi xếp, có thời gian xấu nhất O(n log n), bộ nhớ phụ O(n). Python có thể tận dụng các đoạn đã xếp và đạt O(n) thời gian trên đầu vào thuận lợi.
 
-`valid_tickets` lưu vé hiệu lực bằng `dict`, sử dụng thứ tự chèn của Python. Bán vé mới thì thêm khóa, hủy thì xóa khóa. Nếu bán lại sau hủy, khóa được chèn ở cuối. Tra, thêm và xóa đều O(1) trung bình, nên duyệt t giao dịch mất O(t) trung bình. Bộ nhớ O(v + w), trong đó v là số vé hiệu lực lớn nhất trong quá trình duyệt và w là số cảnh báo, kèm list vé trả về.
+`TIER_RANK` là `dict`, tra theo hạng có thời gian O(1) trung bình. Bảng này chỉ có 5 khóa, nên chi phí tra rất nhỏ và giữ nguyên khi n tăng. `check_tier` chỉ duyệt 5 hạng để chuẩn hóa, thời gian phụ thuộc vào độ dài chuỗi nhập.
 
-Nếu chỉ giữ vé trong list, kiểm tra trùng và xóa phải duyệt list nên có thể mất O(t²). Dùng `dict` như bài làm giúp cải thiện các thao tác này và vẫn giữ đúng thứ tự bán. `report` gồm trộn, kiểm tra vé và tạo các dòng, nên có thời gian trung bình O(n + m) khi xem độ dài bản ghi là cố định.
+`upgrade` có một lần xếp O(n log n), tạo tập k mã O(k) trung bình rồi lọc n người O(n) trung bình. Tổng thời gian là O(n log n), bộ nhớ phụ O(n). Gán qua `waitlist[:]` cập nhật chính list đang được quản lý, còn bước lọc giữ thứ tự đăng ký của những người chưa được chọn.
+
+`add_passenger` kiểm tra trùng bằng một lượt duyệt nên O(n) xấu nhất. Lệnh bị từ chối giữ nguyên danh sách. Bộ kiểm tra của đề đạt 4/4 mục, gồm xếp 30.000 hành khách dưới giới hạn 2 giây và chạy menu với dữ liệu sai.

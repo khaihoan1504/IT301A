@@ -1,77 +1,107 @@
-# Hợp nhất nhật ký giao dịch vé từ hai máy chủ của FUTA
+# Hệ thống danh sách chờ nâng hạng ghế của Vietnam Airlines
 
 ### 1. Bối cảnh & Vấn đề
 
-![Hai máy chủ ghi trùng phần lớn giao dịch; cuối ngày phải ghép thành một nhật ký đúng thứ tự, mỗi giao dịch một lần.](minh_hoa.png)
+![Nhân viên quầy Vietnam Airlines xem danh sách chờ nâng hạng](minh_hoa.png)
 
-*Hai máy chủ ghi trùng phần lớn giao dịch; cuối ngày phải ghép thành một nhật ký đúng thứ tự, mỗi giao dịch một lần.*
+*Nhân viên quầy Vietnam Airlines xem danh sách chờ nâng hạng*
 
-Bạn là kỹ sư phần mềm trong nhóm đối soát của FUTA Bus Lines (xe Phương Trang).
+Trước mỗi chuyến bay, quầy làm thủ tục của **Vietnam Airlines** nhận đăng ký chờ **nâng hạng lên ghế Thương gia**. Khi còn ghế trống, ghế được cấp theo thứ tự ưu tiên: **hạng thẻ** cao trước (Bạch kim, Vàng, Titan, Bạc, Thường), cùng hạng thì **điểm tích lũy** cao trước, cùng điểm thì **check-in sớm** trước, cuối cùng theo mã hành khách.
 
-Giao dịch vé (bán, hủy) được ghi ở **hai máy chủ** A và B để dự phòng. Mỗi máy chủ có nhật ký riêng, mỗi bản ghi là tuple `(thời điểm "HH:MM:SS", mã giao dịch, loại, mã vé)`, **đã xếp theo thời điểm**. Phần lớn giao dịch được ghi ở **cả hai** máy chủ (cùng mã giao dịch, cùng thời điểm), nhưng khi đường truyền chập chờn thì mỗi máy chủ có giao dịch mà máy kia thiếu. Cuối ngày, nhóm đối soát phải **hợp nhất** hai nhật ký thành một nhật ký duy nhất theo thời điểm, mỗi giao dịch đúng một lần, rồi tính số vé còn hiệu lực. Bản đối soát cũ chỉ nối hai nhật ký nên mỗi giao dịch bị đếm hai lần: doanh thu báo cáo gần gấp đôi thực thu, và kế toán mất cả buổi sáng để dò lại từng mã giao dịch. Một lỗi khác của bản cũ là coi mọi lệnh hủy đều hợp lệ, nên số vé còn hiệu lực có ngày ra số âm.
+Bản thử nghiệm xếp theo **tên hạng thẻ** như một chuỗi, nên "Bạc" đứng trên "Bạch kim" và "Thường" đứng trên "Vàng"; ngoài ra dùng `reverse=True` làm giờ check-in cũng bị đảo. Đội kỹ thuật yêu cầu một lần **`sorted` với khóa tuple** (Session 17): hạng thẻ đổi thành **số thứ tự** qua một bảng tra (`dict`, Session 13), chỉ đổi dấu điểm để giảm dần.
 
-Một ngày cao điểm có hơn 100.000 bản ghi mỗi máy chủ. Nối hai nhật ký rồi xếp lại là bỏ phí thứ tự có sẵn; nhóm dùng **ý tưởng trộn** của Lesson 01, kết hợp `set` (Session 13) để nhận ra mã giao dịch đã gặp.
+Bạn xây dựng module **"Vietnam Airlines Upgrade Waitlist CLI"**.
 
 ### 2. Yêu cầu nghiệp vụ
 
-**2.1. `merge_logs(log_a, log_b)`**: trộn theo thời điểm; **cùng thời điểm thì bản ghi của A trước**; gặp mã giao dịch đã có thì bỏ. Trả `(list mới, số bản ghi bị bỏ)`.
+Dữ liệu mẫu `make_waitlist()` có 7 hành khách `(mã, tên, hạng thẻ, điểm, giờ check-in)`; `TIERS`, `TIER_RANK` có sẵn. Mã dạng `VN` và 4 chữ số; hạng thẻ không phân biệt hoa thường; điểm nguyên 0 đến 10.000.000; giờ `HH:MM`.
 
-**2.2. `valid_tickets(log)`**: duyệt nhật ký đã hợp nhất. `bán` thêm vé vào danh sách hiệu lực; `hủy` bỏ vé khỏi danh sách. Trả `(list vé còn hiệu lực theo thứ tự bán, list cảnh báo)`; cảnh báo theo thứ tự xuất hiện:
+**Chức năng 1 — Xem danh sách ưu tiên.**
+
+**Chức năng 2 — Thêm hành khách chờ** (lỗi kiểm tra theo thứ tự: mã, trùng mã, tên, hạng, điểm, giờ).
+
+**Chức năng 3 — Cấp ghế Thương gia**: nhập số ghế trống k, cấp cho k người đầu danh sách ưu tiên, xóa họ khỏi danh sách chờ (người còn lại giữ thứ tự đăng ký), in `Còn <n> hành khách chờ`.
+
+**Chức năng 4 — Thoát.**
+
+Thông báo lỗi (in sau `Lỗi: `): `Mã hành khách phải có dạng VN và 4 chữ số`, `Hành khách đã trong danh sách chờ: <mã>`, `Tên hành khách không được để trống`, `Hạng thẻ phải là một trong: Bạch kim, Vàng, Titan, Bạc, Thường`, `Điểm tích lũy phải là số nguyên từ 0 đến 10000000`, `Giờ check-in phải có dạng HH:MM`, `Số ghế phải từ 1 đến <n>`, `Danh sách chờ đang trống`.
+
+Màn hình mẫu (đoạn đầu; phím gõ vào hiện sau dấu hai chấm, `[menu chính]` là menu được in lại):
 
 ```plaintext
-07:03:10 G05: vé V102 đã bán
-07:05:30 G06: hủy vé V109 chưa bán
-07:07:00 G07: loại giao dịch lạ đổi
-```
+===== VIETNAM AIRLINES - CHỜ NÂNG HẠNG VN220 =====
+1. Xem danh sách ưu tiên
+2. Thêm hành khách chờ
+3. Cấp ghế Thương gia
+4. Thoát
+Chọn chức năng (1-4): 1
+1. VN1003 Chi | Bạch kim | 150000 điểm | 07:20
+2. VN1007 Khánh | Vàng | 120000 điểm | 07:05
+3. VN1004 Dũng | Vàng | 88000 điểm | 06:30
+4. VN1002 Bình | Vàng | 88000 điểm | 06:55
+5. VN1005 Giang | Titan | 61000 điểm | 06:10
+6. VN1001 An | Bạc | 52000 điểm | 06:40
+7. VN1006 Hà | Thường | 0 điểm | 06:05
 
-**2.3. `report(log_a, log_b)`**: dòng tổng `Giao dịch: 7 | Bỏ trùng: 2 | Vé còn hiệu lực: 2`, rồi mỗi cảnh báo một dòng bắt đầu bằng `Cảnh báo `.
+[menu chính]
+Chọn chức năng (1-4): 2
+Mã hành khách: vn1008
+Tên: Long
+Hạng thẻ: VÀNG
+Điểm tích lũy: 88000
+Giờ check-in (HH:MM): 06:30
+Đã thêm VN1008
+
+[menu chính]
+Chọn chức năng (1-4): 2
+Mã hành khách: VN1009
+Tên: Mai
+Hạng thẻ: Kim cương
+Điểm tích lũy: 100
+Giờ check-in (HH:MM): 07:00
+Lỗi: Hạng thẻ phải là một trong: Bạch kim, Vàng, Titan, Bạc, Thường
+
+[menu chính]
+Chọn chức năng (1-4): 2
+Mã hành khách: VN1002
+Tên: Bình
+Hạng thẻ: Vàng
+Điểm tích lũy: 1
+Giờ check-in (HH:MM): 06:00
+Lỗi: Hành khách đã trong danh sách chờ: VN1002
+
+[... các lượt sau: thêm dữ liệu sai, nhập menu sai, thoát ...]
+```
 
 ### 3. Edge Cases (Bẫy dữ liệu)
 
-**Bẫy 1 — Bản trùng.** G01 và G04 có ở cả hai máy chủ: chỉ giữ một bản, đếm vào `Bỏ trùng`.
+**Bẫy 1 — Hạng thẻ là chữ.** So sánh chuỗi tên hạng cho thứ tự sai; phải tra số thứ tự.
 
-**Bẫy 2 — Cùng thời điểm, khác giao dịch.** G02 (máy chủ A) và G03 (máy chủ B) cùng 07:00:09: giữ cả hai, G02 trước.
+**Bẫy 2 — Bằng nhau nhiều tầng.** `VN1004` và `VN1002` cùng Vàng, cùng 88.000 điểm: check-in 06:30 trước 06:55; cùng cả giờ thì mã nhỏ trước.
 
-**Bẫy 3 — Một máy chủ hết trước.** Phần còn lại của máy chủ kia vẫn phải qua bước bỏ trùng; một hoặc cả hai nhật ký rỗng không báo lỗi.
+**Bẫy 3 — Không đảo tiêu chí tăng dần.** Không dùng `reverse=True`; chỉ đổi dấu điểm.
 
-**Bẫy 4 — Giao dịch bất thường.** Bán lại vé đang hiệu lực, hủy vé chưa bán, loại giao dịch lạ: không đổi danh sách vé, chỉ thêm cảnh báo.
+**Bẫy 4 — Cấp ghế.** Số ghế sai, danh sách trống; người còn lại giữ thứ tự đăng ký; danh sách ưu tiên không sửa danh sách gốc.
 
-**Bẫy 5 — Không sửa dữ liệu, chạy nhanh.** Hai nhật ký giữ nguyên sau mọi lời gọi; hai nhật ký khoảng 48.000 bản ghi mỗi bên, `merge_logs` xong trong 2 giây.
-
-**Kịch bản chạy thử.** Chạy `python nhat_ky_ve.py` (đoạn chạy thử có sẵn ở cuối tệp) phải in ra đúng:
-
-```plaintext
-Thứ tự: G01, G02, G03, G04, G05, G06, G07 | bỏ 2
-Giao dịch: 7 | Bỏ trùng: 2 | Vé còn hiệu lực: 2
-Cảnh báo 07:03:10 G05: vé V102 đã bán
-Cảnh báo 07:05:30 G06: hủy vé V109 chưa bán
-Cảnh báo 07:07:00 G07: loại giao dịch lạ đổi
-['Giao dịch: 0 | Bỏ trùng: 0 | Vé còn hiệu lực: 0']
-```
+**Bẫy 5 — Chuyến lớn.** Xếp 30.000 hành khách trong 2 giây; không dùng `list.sort()`.
 
 ### 4. Yêu cầu
 
-Với vai trò kỹ sư phần mềm, bạn phải thực hiện đầy đủ hai phần sau:
+**(1) Phân tích và thiết kế (viết vào `PHAN_TICH.md`)**
 
-**(1) Phân tích và thiết kế giải pháp (bắt buộc, viết vào `PHAN_TICH.md`)**
-
-- Phân tích Input/Output: với từng hàm, nêu dữ liệu đầu vào (kiểu dữ liệu) và giá trị trả về trong trường hợp thường và trong từng bẫy.
-- Giải thuật `merge_logs` từng bước (B1, B2, …) và lưu đồ; nêu cách bỏ trùng và vì sao không thể chỉ so bản ghi vừa lấy với bản ghi đứng ngay trước nó.
-- Chạy tay `merge_logs` trên kịch bản: ghi `i`, `j`, bản ghi được lấy, giữ hay bỏ.
-- Bộ dữ liệu thử: lập bảng ít nhất 6 đầu vào phủ đủ 5 bẫy ở mục 3, mỗi dòng ghi kết quả mong đợi (tính tay trước khi chạy) và kết quả chạy thật.
-- Độ phức tạp thời gian và bộ nhớ phụ của `merge_logs` theo n, m bản ghi; so với cách nối hai nhật ký rồi gọi `sorted`. Độ phức tạp của `valid_tickets` với cách lưu vé hiệu lực bạn chọn, và cách cải thiện nếu cần.
+- Input/Output của từng chức năng, trong trường hợp thường và trong từng bẫy; luồng chương trình (mã giả hoặc các bước).
+- Khóa tuple của `priority_list` và cách Python so từng phần; chạy tay trên 7 hành khách mẫu (khóa của từng người, thứ tự kết quả).
+- Kết quả sai cụ thể khi so tên hạng thẻ như chuỗi, và khi dùng khóa `(hạng, điểm, giờ)` kèm `reverse=True`.
+- Big-O của `priority_list` và của `upgrade`; vì sao tra `TIER_RANK` là O(1).
 
 **(2) Triển khai code**
 
-- Viết thân các hàm còn trống trong `nhat_ky_ve.py`. Không đổi tên, tham số, thông báo.
-- `merge_logs` không dùng `sort()`, `sorted()`; không sửa hai nhật ký vào.
-- Xử lý đủ 5 bẫy ở mục 3; `python nhat_ky_ve.py` in đúng kịch bản chạy thử; `pytest -q` xanh cả 5 test có sẵn.
-- Mã sạch, dễ đọc, tên biến theo snake_case, có chú thích ở điều kiện chọn bên và chỗ bỏ trùng.
+- Viết các hàm trong `nang_hang.py` (giữ tên, tham số; hàm "Có sẵn" giữ nguyên) và chương trình menu trong `main.py`. Hàm nghiệp vụ không gọi `input()`, `print()`.
+- Thông báo đúng từng chữ như đề; không dừng vì lỗi ở bất kỳ thao tác nào; tên biến snake_case, có chú thích.
+- `python kiem_tra.py` đạt cả 4 mục (mục cuối tự chạy `main.py`, gõ một loạt lựa chọn có cả dữ liệu sai, và kiểm tra các thông báo của đề).
 
 ### 5. Quy định nộp bài
 
-1. Tạo một kho GitHub riêng cho bài này, đặt tên theo mẫu `[Tên Lớp]_IT301_Session17_Ex12`.
-2. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-17-merge-sort-va-sap-xep-trong-python/bai-12 rồi chép các tệp vào kho: `nhat_ky_ve.py`, `test_nhat_ky_ve.py`, `PHAN_TICH.md`.
-3. Điền phần phân tích vào `PHAN_TICH.md`, viết mã trong `nhat_ky_ve.py`.
-4. Mức AI của bài: AI-0 (tự làm, không dùng AI).
-5. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.
+1. Tạo kho GitHub riêng, đặt tên `[Tên Lớp]_IT301_Session18_TH06`. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-18-thuc-hanh-cli/bai-06 rồi chép các tệp vào kho: `nang_hang.py`, `main.py`, `kiem_tra.py`, `PHAN_TICH.md`.
+2. Mức AI: AI-0 (tự làm, không dùng AI).
+3. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.

@@ -1,111 +1,116 @@
-# Phản biện mã do AI viết: mục "Được khách khen nhiều nhất" của FUTA
+# Hệ thống hàng chờ xử lý yêu cầu hoàn hàng của Lazada
 
 ### 1. Bối cảnh & Vấn đề
 
-![Nhóm nhận hàm xếp hạng chuyến do AI viết; ba test đều xanh nhưng chưa ai thử chuyến điểm cao mà giá đắt.](minh_hoa.png)
+![Nhân viên chăm sóc khách hàng Lazada xử lý yêu cầu hoàn hàng theo ưu tiên](minh_hoa.png)
 
-*Nhóm nhận hàm xếp hạng chuyến do AI viết; ba test đều xanh nhưng chưa ai thử chuyến điểm cao mà giá đắt.*
+*Nhân viên chăm sóc khách hàng Lazada xử lý yêu cầu hoàn hàng theo ưu tiên*
 
-Bạn là kỹ sư phần mềm trong nhóm ứng dụng đặt vé của FUTA Bus Lines (xe Phương Trang).
+Bộ phận chăm sóc khách hàng của **Lazada** xử lý yêu cầu hoàn hàng theo thứ tự ưu tiên: **khách VIP** trước, rồi yêu cầu **chờ lâu** hơn, rồi **giá trị đơn** lớn hơn, cuối cùng theo mã yêu cầu. Mỗi ca, trưởng ca lấy k yêu cầu đầu tiên để giao cho nhân viên.
 
-Mục **"Được khách khen nhiều nhất"** trên trang tuyến hiện các chuyến theo quy tắc:
+Hai nhóm kỹ sư tranh luận: nhóm thứ nhất muốn **tự viết Merge sort** với một hàm so sánh từng tiêu chí (dễ thêm luật phức tạp sau này), nhóm thứ hai muốn dùng **`sorted` với khóa tuple** (Session 17). Trưởng nhóm yêu cầu cài **cả hai giải pháp** cùng giao diện, đổi được giữa chừng, và **đo** để quyết định.
 
-- Điểm đánh giá **giảm dần**.
-- Cùng điểm: giá **thấp** trước.
-- Cùng điểm, cùng giá: giữ **thứ tự mở bán** (thứ tự trong list vào).
-- Hàm trả **list mới**; list vào giữ nguyên vì trang quản trị dùng tiếp.
+Bạn xây dựng module **"Lazada Return Queue CLI"**.
 
-Mỗi chuyến là tuple `(mã chuyến, giờ khởi hành, giá, điểm đánh giá)`. Một bạn trong nhóm nhờ trợ lý AI viết `rank_trips(trips)` theo đúng đặc tả trên, bằng Merge sort (Lesson 02). Đây là bài **phản biện mã do AI sinh** (mức AI-2): mã chạy được, ba test đi kèm đều xanh, nhưng bạn phải tự tìm ra những dữ liệu làm lộ lỗi, sửa, rồi đề xuất một giải pháp thứ hai.
+### 2. Yêu cầu nghiệp vụ
 
-### 2. Mã do AI sinh
+Dữ liệu mẫu `make_queue()` có 6 yêu cầu `(mã, VIP, số ngày chờ, giá trị nghìn đồng)`. `rank_v1` (Merge sort tự viết dùng `comes_first`, so từng tiêu chí bằng `if`) và `rank_v2` (một lần `sorted` với khóa tuple, không `reverse`) trả list mới cùng thứ tự.
 
-Tệp `xep_hang_chuyen.py` trong thư mục khởi đầu:
+**Chức năng 1 — Xem hàng chờ theo ưu tiên** (giải pháp đang dùng).
 
-```python
-def comes_first(a, b):
-    """True nếu chuyến a phải đứng trước chuyến b."""
-    return a[3] > b[3] or a[2] < b[2]
+**Chức năng 2 — Thêm yêu cầu** (kiểm tra theo thứ tự: mã, trùng mã, VIP `c`/`k`, số ngày 0–60, giá trị 1–100.000).
 
+**Chức năng 3 — Xử lý k yêu cầu**: lấy k yêu cầu đầu theo ưu tiên, xóa khỏi hàng chờ (còn lại giữ thứ tự gửi), in `Còn <n> yêu cầu`.
 
-def rank_trips(trips):
-    """Trả list mới: điểm đánh giá giảm dần, cùng điểm thì giá thấp trước, cùng nữa giữ thứ tự mở bán."""
-    if len(trips) <= 1:
-        return trips
-    mid = len(trips) // 2
-    left = rank_trips(trips[:mid])
-    right = rank_trips(trips[mid:])
-    result = []
-    i = 0
-    j = 0
-    while i < len(left) and j < len(right):
-        if comes_first(left[i], right[j]):
-            result.append(left[i])
-            i += 1
-        else:
-            result.append(right[j])
-            j += 1
-    result.extend(left[i:])
-    result.extend(right[j:])
-    return result
+**Chức năng 4 — Chọn giải pháp** (bắt đầu với giải pháp 1).
 
+**Chức năng 5 — Đo** n = 5.000, 10.000, 20.000.
 
-if __name__ == "__main__":
-    trips = [("FT110", "10:00", 275, 4.6), ("FT108", "06:30", 290, 4.9), ("FT102", "07:00", 310, 4.8)]
-    print([t[0] for t in rank_trips(trips)])
-```
+**Chức năng 6 — Thoát.**
 
-Lời giải thích AI gửi kèm: "Hàm `comes_first` gói cả hai tiêu chí trong một dòng nên gọn. Merge sort luôn ổn định, nên các chuyến cùng điểm cùng giá tự giữ thứ tự mở bán. Mọi nhánh đều tạo list mới. Ba test đã bao phủ mọi trường hợp."
+Thông báo lỗi (in sau `Lỗi: `): `Mã yêu cầu phải có dạng RT và 4 chữ số`, `Mã yêu cầu đã có: <mã>`, `Khách VIP phải nhập c hoặc k`, `Số ngày chờ phải từ 0 đến 60`, `Giá trị đơn phải từ 1 đến 100000 (nghìn đồng)`, `Số yêu cầu phải từ 1 đến <n>`, `Không còn yêu cầu nào`, `Giải pháp phải là 1 hoặc 2`.
 
-Ba test trong `test_xep_hang_chuyen.py`: list đã xếp sẵn; ba chuyến lộn xộn mà chuyến điểm cao hơn cũng rẻ hơn; list một chuyến. Kết quả `pytest -q`: `3 passed in 0.01s`. Chạy đoạn cuối tệp:
+Màn hình mẫu (đoạn đầu; phím gõ vào hiện sau dấu hai chấm, `[menu chính]` là menu được in lại):
 
 ```plaintext
-['FT110', 'FT108', 'FT102']
+===== LAZADA - YÊU CẦU HOÀN HÀNG =====
+1. Xem hàng chờ theo ưu tiên
+2. Thêm yêu cầu
+3. Xử lý k yêu cầu
+4. Chọn giải pháp
+5. Đo so sánh hai giải pháp
+6. Thoát
+Chọn chức năng (1-6): 1
+1. RT1006 | VIP | chờ 4 ngày | 300k
+2. RT1002 | VIP | chờ 2 ngày | 1200k
+3. RT1004 | VIP | chờ 2 ngày | 1200k
+4. RT1005 | thường | chờ 7 ngày | 150k
+5. RT1003 | thường | chờ 5 ngày | 980k
+6. RT1001 | thường | chờ 5 ngày | 450k
+
+[menu chính]
+Chọn chức năng (1-6): 2
+Mã yêu cầu: RT1007
+Khách VIP (c/k): k
+Số ngày chờ: 3
+Giá trị đơn (nghìn đồng): 100
+Đã thêm RT1007
+
+[menu chính]
+Chọn chức năng (1-6): 2
+Mã yêu cầu: RT1008
+Khách VIP (c/k): có
+Số ngày chờ: 1
+Giá trị đơn (nghìn đồng): 1
+Lỗi: Khách VIP phải nhập c hoặc k
+
+[menu chính]
+Chọn chức năng (1-6): 4
+1. Merge sort tự viết
+2. sorted với khóa tuple
+Chọn giải pháp (1-2): 2
+Đang dùng giải pháp 2
+
+[... các lượt sau: thêm dữ liệu sai, nhập menu sai, thoát ...]
 ```
 
-Đoạn cuối tệp in kết quả cho ba chuyến theo thứ tự mở bán FT110 (275 nghìn, 4.6 điểm), FT108 (290 nghìn, 4.9 điểm), FT102 (310 nghìn, 4.8 điểm). Hãy tự tính kết quả đúng trước khi tin dòng in ra.
+Chức năng 5 in dạng sau (máy soạn đề, Python 3.13.18):
 
-### 3. Các hướng cần kiểm chứng
+```plaintext
+n | giải pháp 1 (ms) | giải pháp 2 (ms)
+5000 | 11.1 | 1.8
+10000 | 24.8 | 4.7
+20000 | 62.1 | 9.9
+```
 
-Đề không cho biết tình huống nào làm lộ lỗi; bạn phải tự chạy tay hoặc chạy thử để biết.
+### 3. Edge Cases (Bẫy dữ liệu)
 
-**Hướng 1 — Điểm cao nhưng đắt hơn:** chuyến 4.9 điểm giá 290 và chuyến 4.6 điểm giá 275. Chuyến nào lên trước?
+**Bẫy 1 — Bằng nhau ba tiêu chí.** `RT1002` và `RT1004` cùng VIP, cùng 2 ngày, cùng 1.200 nghìn: mã nhỏ trước ở cả hai giải pháp.
 
-**Hướng 2 — Cùng điểm, cùng giá:** ba chuyến 4.7 điểm, 250 nghìn, mở bán lần lượt. Thứ tự mở bán còn giữ không? "Merge sort luôn ổn định" có đúng với mọi cách viết không?
+**Bẫy 2 — Hai giải pháp cùng kết quả.** 200 hàng chờ ngẫu nhiên có nhiều yêu cầu bằng nhau ở vài tiêu chí.
 
-**Hướng 3 — List một chuyến:** thêm một phần tử vào kết quả rồi in lại list vào. "Mọi nhánh đều tạo list mới" có đúng không?
+**Bẫy 3 — Ba tiêu chí giảm dần, một tiêu chí tăng dần.** Không dùng `reverse=True` (sẽ đảo cả mã); trong `comes_first`, `<=` ở tiêu chí cuối giữ Merge sort ổn định.
 
-**Hướng 4 — So với một cách làm khác:** tự tạo kết quả mong đợi bằng một cách thật đơn giản, chạy 1.000 list ngẫu nhiên, đếm số list mà hàm của AI cho kết quả khác.
+**Bẫy 4 — Xử lý yêu cầu.** k sai, hàng chờ trống; yêu cầu còn lại giữ thứ tự gửi; xếp không sửa hàng chờ.
+
+**Bẫy 5 — Dữ liệu lớn.** Giải pháp 1 xếp 20.000 yêu cầu trong 3 giây.
 
 ### 4. Yêu cầu
 
-Với vai trò người duyệt mã, bạn phải thực hiện đầy đủ bốn phần sau:
+**(1) Phân tích và thiết kế (viết vào `PHAN_TICH.md`)**
 
-**(1) Tìm dữ liệu làm lộ lỗi**
+- Input/Output của từng chức năng, trong trường hợp thường và trong từng bẫy; luồng chương trình (mã giả hoặc các bước).
+- Đề xuất hai giải pháp (ý tưởng, hình xếp 6 yêu cầu mẫu, mã giả); `comes_first` so từng tiêu chí, khóa tuple của giải pháp 2; giải thích `not r[1]` đưa VIP lên trước.
+- Bảng so sánh 5 tiêu chí (tốc độ, bộ nhớ, độ dễ đọc, dễ bảo trì khi thêm luật, phù hợp bối cảnh) kèm số đo chức năng 5 trên máy bạn; vì sao `sorted` nhanh hơn dù cùng O(n log n) (gợi ý: phần lớn chạy trong mã C của CPython); chọn giải pháp và giải thích.
 
-- Theo các hướng ở mục 3, tự nghĩ ra **ít nhất 6 bộ dữ liệu thử**. Với mỗi bộ: dự đoán kết quả đúng trước, rồi chạy mã của AI và ghi kết quả.
-- Ghi vào bảng trong `PHAN_TICH.md`. Các bộ dữ liệu phải làm lộ **cả 3 lỗi** của mã AI.
+**(2) Triển khai code**
 
-**(2) Phân tích (viết vào `PHAN_TICH.md`)**
-
-- Với mỗi lỗi: dòng lệnh gây lỗi, nguyên nhân (gắn với bước nào của giải thuật Merge sort hay quy tắc nào của đặc tả), và bảng chạy tay trên dữ liệu ngắn nhất làm lộ lỗi.
-- Đánh giá từng câu trong lời giải thích của AI: câu nào đúng, câu nào sai, vì sao. Vì sao cả ba test đều xanh?
-- Điền bảng **"Nhật ký giữ – sửa – loại bỏ"**: phần nào trong mã của AI bạn giữ, phần nào sửa, phần nào bỏ, kèm lý do.
-- Đề xuất **giải pháp thứ hai** không tự viết thuật toán sắp xếp (gợi ý: công cụ có sẵn của Python ở Lesson 04). So sánh hai giải pháp theo 5 tiêu chí: thời gian (Big-O), bộ nhớ phụ, thời gian đo với 20.000 chuyến ngẫu nhiên bằng `timeit`, độ dễ đọc và bảo trì, mức phù hợp với trang tuyến. Nêu rõ bạn chọn giải pháp nào.
-
-**(3) Sửa mã và cài giải pháp thứ hai (trong `xep_hang_chuyen.py`)**
-
-- Sửa `comes_first` và `rank_trips` để hết mọi lỗi bạn tìm được; không đổi tên hàm, tham số; vẫn là Merge sort tự viết.
-- Viết thêm hàm `rank_trips_v2(trips)` theo giải pháp thứ hai, cùng kết quả trên mọi đầu vào.
-
-**(4) Kiểm chứng sau khi sửa**
-
-- Chạy lại toàn bộ bộ dữ liệu thử ở phần (1) trên cả hai hàm, ghi vào cột "Sau khi sửa". Mọi dòng phải đúng.
-- `pytest -q` vẫn xanh cả 3 test của AI.
+- Viết các hàm trong `hoan_hang.py` (giữ tên, tham số; hàm "Có sẵn" giữ nguyên) và chương trình menu trong `main.py`. Hàm nghiệp vụ không gọi `input()`, `print()`.
+- Thông báo đúng từng chữ như đề; không dừng vì lỗi ở bất kỳ thao tác nào; tên biến snake_case, có chú thích.
+- `python kiem_tra.py` đạt cả 5 mục (mục cuối tự chạy `main.py`, gõ một loạt lựa chọn có cả dữ liệu sai, và kiểm tra các thông báo của đề).
 
 ### 5. Quy định nộp bài
 
-1. Tạo một kho GitHub riêng cho bài này, đặt tên theo mẫu `[Tên Lớp]_IT301_Session17_Ex15`.
-2. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-17-merge-sort-va-sap-xep-trong-python/bai-15 rồi chép các tệp vào kho: `xep_hang_chuyen.py`, `test_xep_hang_chuyen.py`, `PHAN_TICH.md`.
-3. Điền phần phân tích vào `PHAN_TICH.md`, sửa mã và viết thêm hàm trong `xep_hang_chuyen.py`.
-4. Mức AI của bài: AI-2 (được dùng AI để hỏi, giải thích; mọi kết luận phải tự kiểm chứng bằng chạy thật).
-5. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.
+1. Tạo kho GitHub riêng, đặt tên `[Tên Lớp]_IT301_Session18_TH08`. Tải thư mục khởi đầu tại https://github.com/cuongtm191221/it301-bai-tap-ve-nha/tree/main/session-18-thuc-hanh-cli/bai-08 rồi chép các tệp vào kho: `hoan_hang.py`, `main.py`, `kiem_tra.py`, `PHAN_TICH.md`.
+2. Mức AI: AI-0 (tự làm, không dùng AI).
+3. Đưa bài làm lên kho và nộp đường dẫn kho lên hệ thống.
